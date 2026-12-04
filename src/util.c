@@ -5,6 +5,108 @@
 #include <stdlib.h>
 #include "utils.h"
 
+void to_hex(const unsigned char raw[20], char out[41])
+{
+    const char hex[] = "0123456789abcdef";
+    for (int i = 0; i < 20; i++)
+    {
+        out[i * 2] = hex[raw[i] >> 4];
+        out[i * 2 + 1] = hex[raw[i] & 0x0F];
+    }
+    out[40] = '\0';
+}
+
+static int hex_value(char c)
+{
+    if (c >= '0' && c <= '9')
+    {
+        return c - '0';
+    }
+    if (c >= 'a' && c <= 'f')
+    {
+        return c - 'a' + 10;
+    }
+    if (c >= 'A' && c <= 'F')
+    {
+        return c - 'A' + 10;
+    }
+    return -1;
+}
+
+int from_hex(const char hex[40], unsigned char raw[20])
+{
+    for (int i = 0; i < 20; i++)
+    {
+        int high = hex_value(hex[i * 2]);
+        int low = hex_value(hex[i * 2 + 1]);
+        if (high < 0 || low < 0)
+        {
+            return -1;
+        }
+        raw[i] = (high << 4) | low;
+    }
+    return 0;
+}
+
+unsigned char *read_file(const char *path, size_t *out_len)
+{
+    FILE *fp = fopen(path, "rb");
+    if (fp == NULL)
+    {
+        perror(path);
+        return NULL;
+    }
+    if (fseek(fp, 0, SEEK_END) != 0)
+    {
+        perror("fseek");
+        fclose(fp);
+        return NULL;
+    }
+    long file_size = ftell(fp);
+    if (file_size < 0)
+    {
+        perror("ftell");
+        fclose(fp);
+        return NULL;
+    }
+    rewind(fp);
+
+    unsigned char *buffer = malloc(file_size > 0 ? (size_t)file_size : 1);
+    if (buffer == NULL)
+    {
+        perror("malloc");
+        fclose(fp);
+        return NULL;
+    }
+
+    size_t bytes_read = fread(buffer, 1, (size_t)file_size, fp);
+    if (bytes_read != (size_t)file_size)
+    {
+        if (ferror(fp))
+            perror("fread");
+        else
+            fprintf(stderr, "Unexpected end of file: %s\n", path);
+
+        free(buffer);
+        fclose(fp);
+        return NULL;
+    }
+    if (fclose(fp) != 0)
+    {
+        perror("fclose");
+        free(buffer);
+        return NULL;
+    }
+    *out_len = bytes_read;
+    return buffer;
+}
+
+int file_exists(const char *path)
+{
+    struct stat st;
+    return stat(path, &st) == 0;
+}
+
 int mkdir_p(const char *path)
 {
 
