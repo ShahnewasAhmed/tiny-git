@@ -53,29 +53,52 @@ int cmd_init(int argc, char *argv[])
 
 int cmd_hash_object(int argc, char *argv[])
 {
-    if (argc != 4 || strcmp(argv[2], "-w") != 0)
+    int write_mode = 0;
+    const char *filename;
+
+    if (argc == 4 && strcmp(argv[2], "-w") == 0)
     {
-        fprintf(stderr, "Usage: tiny-git hash-object -w <file>\n");
-        return -1;
+        write_mode = 1;
+        filename = argv[3];
     }
-    const char *filename = argv[3];
+    else if (argc == 3)
+    {
+        filename = argv[2];
+    }
+    else
+    {
+        fprintf(stderr, "Usage: tiny-git hash-object [-w] <file>\n");
+        return 1;
+    }
+
     size_t len;
     unsigned char *data = read_file(filename, &len);
 
     if (data == NULL)
     {
         fprintf(stderr, "Could not read file: %s\n", filename);
-        return -1;
+        return 1;
     }
 
     char hash[41];
-    if (write_object("blob", data, len, hash) != 0)
+
+    int result;
+
+    if (write_mode)
+        result = write_object("blob", data, len, hash);
+    else
+        result = hash_object("blob", data, len, hash);
+
+    if (result != 0)
     {
-        fprintf(stderr, "Could not write object\n");
+        fprintf(stderr, "Could not %s object\n",
+                write_mode ? "write" : "hash");
         free(data);
-        return -1;
+        return 1;
     }
+
     printf("%s\n", hash);
+
     free(data);
     return 0;
 }

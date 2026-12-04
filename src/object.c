@@ -192,12 +192,10 @@ int read_object(const char *hex, char **type, unsigned char **data, size_t *len)
     return 0;
 }
 
-int write_object(const char *type, const char *data, size_t len, char out_hex[41])
+int hash_object(const char *type, const void *data, size_t len, char out_hex[41])
 {
     if (type == NULL || out_hex == NULL || (len > 0 && data == NULL))
-    {
         return -1;
-    }
 
     char header[64];
     int header_chars = snprintf(header, sizeof(header), "%s %zu", type, len);
@@ -225,6 +223,45 @@ int write_object(const char *type, const char *data, size_t len, char out_hex[41
     SHA1(buf, total, sha);
     to_hex(sha, out_hex);
 
+    free(buf);
+    return 0;
+}
+
+int write_object(const char *type, const void *data, size_t len, char out_hex[41])
+{
+    if (type == NULL || out_hex == NULL || (len > 0 && data == NULL))
+    {
+        return -1;
+    }
+
+    if (hash_object(type, data, len, out_hex) != 0)
+    {
+        return -1;
+    }
+
+    char header[64];
+    int header_chars = snprintf(header, sizeof(header), "%s %zu", type, len);
+    if (header_chars < 0 || (size_t)(header_chars) >= sizeof(header))
+    {
+        return -1;
+    }
+    size_t header_len = header_chars + 1;
+    if (len > SIZE_MAX - header_len)
+    {
+        return -1;
+    }
+    size_t total = header_len + len;
+    unsigned char *buf = malloc(total);
+    if (buf == NULL)
+    {
+        return -1;
+    }
+    memcpy(buf, header, header_len);
+    if (len > 0)
+    {
+        memcpy(buf + header_len, data, len);
+    }
+
     char dir[256];
     char path[512];
     int dir_len = snprintf(dir, sizeof(dir),
@@ -251,6 +288,13 @@ int write_object(const char *type, const char *data, size_t len, char out_hex[41
         free(buf);
         return -1;
     }
+
+    if (total > ULONG_MAX)
+    {
+        free(buf);
+        return -1;
+    }
+
     uLongf compressed_len = compressBound((uLong)total);
     unsigned char *compressed_buf = malloc(compressed_len);
     if (compressed_buf == NULL)

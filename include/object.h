@@ -3,6 +3,9 @@
 
 #include <stddef.h>
 
+int hash_object(const char *type, const void *data,
+                size_t len, char out_hex[41]);
+
 int write_object(const char *type,
                  const void *data,
                  size_t len,
