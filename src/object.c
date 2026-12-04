@@ -4,8 +4,193 @@
 #include <stdint.h>
 #include <openssl/sha.h>
 #include <zlib.h>
+#include <limits.h>
+#include <errno.h>
 
 #include "utils.h"
+
+int read_object(const char *hex, char **type, unsigned char **data, size_t *len)
+{
+    if (hex == NULL || type == NULL || data == NULL || len == NULL)
+    {
+        return -1;
+    }
+
+    *type = NULL;
+    *data = NULL;
+    *len = 0;
+
+    if (strlen(hex) != 40)
+    {
+        fprintf(stderr, "Invalid object hash length\n");
+        return -1;
+    }
+
+    unsigned char expected_sha[SHA_DIGEST_LENGTH];
+    if (from_hex(hex, expected_sha) != 0)
+    {
+        fprintf(stderr, "Invalid object hash\n");
+        return -1;
+    }
+    char path[256];
+    int path_len = snprintf(path, sizeof(path), ".tiny-git/objects/%.2s/%s", hex, hex + 2);
+    if (path_len < 0 || (size_t)path_len >= sizeof(path))
+    {
+        return -1;
+    }
+
+    size_t compressed_len;
+    unsigned char *compressed = read_file(path, &compressed_len);
+    if (compressed == NULL)
+    {
+        return -1;
+    }
+    if (compressed_len > ULONG_MAX)
+    {
+        free(compressed);
+        return -1;
+    }
+    size_t capacity = compressed_len;
+    if (capacity < 4096)
+    {
+        capacity = 4096;
+    }
+    else if (capacity <= SIZE_MAX / 4)
+    {
+        capacity *= 4;
+    }
+    unsigned char *raw = NULL;
+    uLongf raw_len = 0;
+    int result;
+    while (1)
+    {
+        if (capacity > ULONG_MAX)
+        {
+            free(compressed);
+            free(raw);
+            return -1;
+        }
+        unsigned char *new_raw = realloc(raw, capacity);
+        if (new_raw == NULL)
+        {
+            free(compressed);
+            free(raw);
+            return -1;
+        }
+        raw = new_raw;
+        raw_len = (uLongf)capacity;
+
+        result = uncompress(raw, &raw_len, compressed, (uLong)compressed_len);
+        if (result == Z_OK)
+        {
+            break;
+        }
+        if (result != Z_BUF_ERROR || capacity > SIZE_MAX / 2 || capacity > ULONG_MAX / 2)
+        {
+            free(compressed);
+            free(raw);
+            return -1;
+        }
+        capacity *= 2;
+    }
+    free(compressed);
+    unsigned char *separator = memchr(raw, '\0', (size_t)raw_len);
+    if (separator == NULL)
+    {
+        free(raw);
+        return -1;
+    }
+    size_t header_len = (size_t)(separator - raw);
+    unsigned char *space = memchr(raw, ' ', header_len);
+    if (space == NULL || space == raw || space == separator - 1)
+    {
+        free(raw);
+        return -1;
+    }
+    size_t size_text_len = (size_t)(separator - space - 1);
+    char *size_text = malloc(size_text_len + 1);
+    if (size_text == NULL)
+    {
+        free(raw);
+        return -1;
+    }
+    memcpy(size_text, space + 1, size_text_len);
+    size_text[size_text_len] = '\0';
+    for (size_t i = 0; i < size_text_len; i++)
+    {
+        if (size_text[i] < '0' || size_text[i] > '9')
+        {
+            free(raw);
+            free(size_text);
+            return -1;
+        }
+    }
+
+    errno = 0;
+    char *endptr;
+
+    unsigned long long declared_size = strtoull(size_text, &endptr, 10);
+
+    if (errno == ERANGE || *endptr != '\0' ||
+        declared_size > SIZE_MAX)
+    {
+        free(size_text);
+        free(raw);
+        return -1;
+    }
+
+    free(size_text);
+    size_t content_len = (size_t)declared_size;
+    size_t actual_content_len = (size_t)raw_len - header_len - 1;
+
+    if (content_len != actual_content_len)
+    {
+        fprintf(stderr, "Object size mismatch\n");
+        free(raw);
+        return -1;
+    }
+
+    size_t type_len = (size_t)(space - raw);
+    char *object_type = malloc(type_len + 1);
+    if (object_type == NULL)
+    {
+        free(raw);
+        return -1;
+    }
+
+    memcpy(object_type, raw, type_len);
+    object_type[type_len] = '\0';
+
+    unsigned char *content = malloc(content_len > 0 ? content_len : 1);
+    if (content == NULL)
+    {
+        free(raw);
+        free(object_type);
+        return -1;
+    }
+
+    if (content_len > 0)
+    {
+        memcpy(content, separator + 1, content_len);
+    }
+    unsigned char actual_sha[SHA_DIGEST_LENGTH];
+    SHA1(raw, (size_t)raw_len, actual_sha);
+    if (memcmp(actual_sha, expected_sha, SHA_DIGEST_LENGTH) != 0)
+    {
+        fprintf(stderr, "Object hash verification failed\n");
+        free(object_type);
+        free(content);
+        free(raw);
+        return -1;
+    }
+
+    free(raw);
+    *type = object_type;
+    *len = content_len;
+    *data = content;
+
+    return 0;
+}
 
 int write_object(const char *type, const char *data, size_t len, char out_hex[41])
 {
