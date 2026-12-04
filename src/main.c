@@ -55,7 +55,7 @@ int cmd_hash_object(int argc, char *argv[])
 {
     if (argc != 4 || strcmp(argv[2], "-w") != 0)
     {
-        fprintf(stderr, "Usage: mygit hash-object -w <file>\n");
+        fprintf(stderr, "Usage: tiny-git hash-object -w <file>\n");
         return -1;
     }
     const char *filename = argv[3];
@@ -80,11 +80,46 @@ int cmd_hash_object(int argc, char *argv[])
     return 0;
 }
 
+int cmd_cat_file(int argc, char *argv[])
+{
+    if (argc != 4 || (strcmp(argv[2], "-p") != 0 && strcmp(argv[2], "-t") != 0 && strcmp(argv[2], "-s") != 0))
+    {
+        fprintf(stderr, "Usage: tiny-git cat-file <-p|-t|-s> <hash>\n");
+        return 1;
+    }
+    const char *hash = argv[3];
+    char *type = NULL;
+    unsigned char *data = NULL;
+    size_t len = 0;
+
+    if (read_object(hash, &type, &data, &len) != 0)
+    {
+        fprintf(stderr, "Could not read object: %s\n", hash);
+        return 1;
+    }
+
+    if (strcmp(argv[2], "-p") == 0)
+    {
+        fwrite(data, 1, len, stdout);
+    }
+    else if (strcmp(argv[2], "-t") == 0)
+    {
+        printf("%s\n", type);
+    }
+    else if (strcmp(argv[2], "-s") == 0)
+    {
+        printf("%zu\n", len);
+    }
+    free(type);
+    free(data);
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)
     {
-        fprintf(stderr, "Usage: mygit <command>\n");
+        fprintf(stderr, "Usage: tiny-git <command>\n");
         return 1;
     }
     const char *command = argv[1];
@@ -95,6 +130,10 @@ int main(int argc, char *argv[])
     if (strcmp(argv[1], "hash-object") == 0)
     {
         return cmd_hash_object(argc, argv);
+    }
+    if (strcmp(argv[1], "cat-file") == 0)
+    {
+        return cmd_cat_file(argc, argv);
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;
