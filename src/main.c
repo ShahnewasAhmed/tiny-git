@@ -123,7 +123,13 @@ int cmd_cat_file(int argc, char *argv[])
 
     if (strcmp(argv[2], "-p") == 0)
     {
-        fwrite(data, 1, len, stdout);
+        if (fwrite(data, 1, len, stdout) != len)
+        {
+            perror("stdout");
+            free(type);
+            free(data);
+            return 1;
+        }
     }
     else if (strcmp(argv[2], "-t") == 0)
     {

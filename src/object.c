@@ -101,6 +101,11 @@ int read_object(const char *hex, char **type, unsigned char **data, size_t *len)
         return -1;
     }
     size_t header_len = (size_t)(separator - raw);
+    if ((size_t)raw_len < header_len + 1)
+    {
+        free(raw);
+        return -1;
+    }
     unsigned char *space = memchr(raw, ' ', header_len);
     if (space == NULL || space == raw || space == separator - 1)
     {
