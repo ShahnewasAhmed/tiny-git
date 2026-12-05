@@ -18,5 +18,7 @@ typedef struct
 
 void index_init(Index *index);
 void index_free(Index *index);
+int index_load(Index *index);
+int index_save(Index *index);
 
 #endif
