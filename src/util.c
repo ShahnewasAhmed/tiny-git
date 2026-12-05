@@ -4,6 +4,71 @@
 #include <errno.h>
 #include <stdlib.h>
 #include "utils.h"
+#include <stdlib.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <sys/types.h>
+#include <limits.h>
+
+int write_atomic(const char *path, const void *data, size_t len)
+{
+    char tmp[PATH_MAX];
+
+    int written = snprintf(tmp, sizeof(tmp), "%s.tmp.%d", path, getpid());
+
+    if (written < 0 || (size_t)written >= sizeof(tmp))
+        return -1;
+
+    int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL, 0644);
+
+    if (fd < 0)
+        return -1;
+
+    const unsigned char *buffer = data;
+    size_t offset = 0;
+
+    while (offset < len)
+    {
+        ssize_t n = write(fd, buffer + offset, len - offset);
+
+        if (n < 0)
+        {
+            close(fd);
+            unlink(tmp);
+            return -1;
+        }
+
+        if (n == 0)
+        {
+            close(fd);
+            unlink(tmp);
+            return -1;
+        }
+
+        offset += (size_t)n;
+    }
+
+    if (fsync(fd) != 0)
+    {
+        close(fd);
+        unlink(tmp);
+        return -1;
+    }
+
+    if (close(fd) != 0)
+    {
+        unlink(tmp);
+        return -1;
+    }
+
+    if (rename(tmp, path) != 0)
+    {
+        unlink(tmp);
+        return -1;
+    }
+
+    return 0;
+}
 
 void to_hex(const unsigned char raw[20], char out[41])
 {

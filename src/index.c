@@ -14,7 +14,7 @@
 #include "utils.h"
 #include "object.h"
 
-#define INDEX_PATH ".mygit/index"
+#define INDEX_PATH ".tiny-git/index"
 
 int get_file_mode(const char *path, char mode[7])
 {
@@ -288,7 +288,7 @@ int stage_path(Index *index, const char *path)
         {
             if (strcmp(entry->d_name, ".") == 0 ||
                 strcmp(entry->d_name, "..") == 0 ||
-                strcmp(entry->d_name, ".mygit") == 0)
+                strcmp(entry->d_name, ".tiny-git") == 0)
                 continue;
 
             char child[PATH_MAX];
