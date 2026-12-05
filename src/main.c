@@ -6,6 +6,7 @@
 
 #include "utils.h"
 #include "object.h"
+#include "index.h"
 
 int cmd_init(int argc, char *argv[])
 {
@@ -144,6 +145,38 @@ int cmd_cat_file(int argc, char *argv[])
     return 0;
 }
 
+int cmd_add(int argc, char *argv[])
+{
+    if (argc < 3)
+    {
+        return -1;
+    }
+
+    Index index;
+    index_init(&index);
+    
+    if (index_load(&index) != 0)
+    {
+        index_free(&index);
+        return -1;
+    }
+    for (int i = 2; i < argc; i++)
+    {
+        if (stage_path(&index, argv[i]) != 0)
+        {
+            index_free(&index);
+            return -1;
+        }
+    }
+    if (index_save(&index) != 0)
+    {
+        index_free(&index);
+        return -1;
+    }
+    index_free(&index);
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)
@@ -163,6 +196,10 @@ int main(int argc, char *argv[])
     if (strcmp(argv[1], "cat-file") == 0)
     {
         return cmd_cat_file(argc, argv);
+    }
+    if (strcmp(argv[1], "add") == 0)
+    {
+        return cmd_add(argc, argv);
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;

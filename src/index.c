@@ -5,12 +5,34 @@
 #include <string.h>
 #include <ctype.h>
 #include <errno.h>
+#include <limits.h>
+#include <dirent.h>
 #define _POSIX_C_SOURCE 200809L
 
 #include <sys/types.h>
+#include <sys/stat.h>
 #include "utils.h"
+#include "object.h"
 
 #define INDEX_PATH ".mygit/index"
+
+int get_file_mode(const char *path, char mode[7])
+{
+    struct stat st;
+
+    if (stat(path, &st) != 0)
+        return -1;
+
+    if (!S_ISREG(st.st_mode))
+        return -1;
+
+    if (st.st_mode & S_IXUSR)
+        strcpy(mode, "100755");
+    else
+        strcpy(mode, "100644");
+
+    return 0;
+}
 
 void index_init(Index *index)
 {
@@ -184,4 +206,106 @@ int index_save(Index *index)
     int result = write_atomic(INDEX_PATH, buffer, offset);
     free(buffer);
     return result;
+}
+
+int index_add(Index *index, const char *mode, const char *hash, const char *path)
+{
+    if (!index || !mode || !hash || !path || strlen(mode) != 6 || strlen(hash) != 40 || path[0] == '\0')
+    {
+        return -1;
+    }
+    for (size_t i = 0; i < index->count; i++)
+    {
+        if (strcmp(index->entries[i].path, path) == 0)
+        {
+            memcpy(index->entries[i].mode, mode, 7);
+            memcpy(index->entries[i].hash, hash, 41);
+            return 0;
+        }
+    }
+
+    if (index_reserve(index, index->count + 1) != 0)
+    {
+        return -1;
+    }
+    IndexEntry *entry = &index->entries[index->count];
+
+    memcpy(entry->mode, mode, 7);
+    memcpy(entry->hash, hash, 41);
+    entry->path = strdup(path);
+    if (!entry->path)
+    {
+        return -1;
+    }
+    index->count++;
+    return 0;
+}
+
+int stage_file(Index *index, const char *path)
+{
+    size_t len;
+    unsigned char *data = read_file(path, &len);
+
+    if (!data)
+    {
+        return -1;
+    }
+    char hash[41];
+    if (write_object("blob", data, len, hash) != 0)
+    {
+        free(data);
+        return -1;
+    }
+    free(data);
+    char mode[7];
+    if (get_file_mode(path, mode) != 0)
+    {
+        return -1;
+    }
+    return index_add(index, mode, hash, path);
+}
+
+int stage_path(Index *index, const char *path)
+{
+    struct stat st;
+    if (stat(path, &st) != 0)
+    {
+        return -1;
+    }
+    if (S_ISREG(st.st_mode))
+    {
+        return stage_file(index, path);
+    }
+    if (S_ISDIR(st.st_mode))
+    {
+        DIR *dir = opendir(path);
+        if (!dir)
+        {
+            return -1;
+        }
+        struct dirent *entry;
+        while ((entry = readdir(dir)) != NULL)
+        {
+            if (strcmp(entry->d_name, ".") == 0 ||
+                strcmp(entry->d_name, "..") == 0 ||
+                strcmp(entry->d_name, ".mygit") == 0)
+                continue;
+
+            char child[PATH_MAX];
+            int written = snprintf(child, sizeof(child), "%s/%s", path, entry->d_name);
+            if (written < 0 || (size_t)written >= sizeof(child))
+            {
+                closedir(dir);
+                return -1;
+            }
+            if (stage_path(index, child) != 0)
+            {
+                closedir(dir);
+                return -1;
+            }
+        }
+        closedir(dir);
+        return 0;
+    }
+    return -1;
 }

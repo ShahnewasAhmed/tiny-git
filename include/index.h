@@ -20,5 +20,8 @@ void index_init(Index *index);
 void index_free(Index *index);
 int index_load(Index *index);
 int index_save(Index *index);
+int index_add(Index *index, const char *mode, const char *hash, const char *path);
+int stage_file(Index *index, const char *path);
+int stage_path(Index *index, const char *path);
 
 #endif
