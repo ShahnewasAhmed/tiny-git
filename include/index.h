@@ -25,3 +25,4 @@ int stage_file(Index *index, const char *path);
 int stage_path(Index *index, const char *path);
 
 #endif
+

@@ -7,6 +7,7 @@
 #include "utils.h"
 #include "object.h"
 #include "index.h"
+#include "tree.h"
 
 int cmd_init(int argc, char *argv[])
 {
@@ -154,7 +155,7 @@ int cmd_add(int argc, char *argv[])
 
     Index index;
     index_init(&index);
-    
+
     if (index_load(&index) != 0)
     {
         index_free(&index);
@@ -173,6 +174,44 @@ int cmd_add(int argc, char *argv[])
         index_free(&index);
         return -1;
     }
+    index_free(&index);
+    return 0;
+}
+
+int cmd_write_tree(int argc, char *argv[])
+{
+
+    (void)argc;
+    (void)argv;
+    TreeList root = {0};
+
+    Index index;
+    index_init(&index);
+
+    if (index_load(&index) != 0)
+    {
+        index_free(&index);
+        return 1;
+    }
+    char out_hash[41];
+
+    if (build_tree(&index, "", &root) != 0)
+    {
+        tree_list_free(&root);
+        index_free(&index);
+        return 1;
+    }
+    tree_list_sort(&root);
+
+    if (write_tree_list(&root, out_hash) != 0)
+    {
+        tree_list_free(&root);
+        index_free(&index);
+        return 1;
+    }
+    printf("%s\n", out_hash);
+
+    tree_list_free(&root);
     index_free(&index);
     return 0;
 }
@@ -200,6 +239,10 @@ int main(int argc, char *argv[])
     if (strcmp(argv[1], "add") == 0)
     {
         return cmd_add(argc, argv);
+    }
+    if (strcmp(command, "write-tree") == 0)
+    {
+        return cmd_write_tree(argc, argv);
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;
