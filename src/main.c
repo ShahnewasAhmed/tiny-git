@@ -8,6 +8,8 @@
 #include "object.h"
 #include "index.h"
 #include "tree.h"
+#include "commit.h"
+#include "refs.h"
 
 int cmd_init(int argc, char *argv[])
 {
@@ -216,6 +218,89 @@ int cmd_write_tree(int argc, char *argv[])
     return 0;
 }
 
+int cmd_commit(int argc, char *argv[])
+{
+    if (argc != 4 || strcmp(argv[2], "-m") != 0)
+    {
+        fprintf(stderr, "Usage: tiny-git commit -m <message>\n");
+        return 1;
+    }
+    const char *message = argv[3];
+
+    Index index;
+    index_init((&index));
+
+    if (index_load(&index) != 0)
+    {
+        fprintf(stderr, "Could not load index\n");
+        index_free(&index);
+        return 1;
+    }
+
+    TreeList root = {0};
+    char new_tree_hash[41];
+    if (build_tree(&index, "", &root) != 0)
+    {
+        fprintf(stderr, "Could not build tree\n");
+        tree_list_free(&root);
+        index_free(&index);
+        return 1;
+    }
+    tree_list_sort(&root);
+    if (write_tree_list(&root, new_tree_hash) != 0)
+    {
+        fprintf(stderr, "Could not write tree\n");
+        tree_list_free(&root);
+        index_free(&index);
+        return 1;
+    }
+
+    tree_list_free(&root);
+    index_free(&index);
+
+    char branch_path[256];
+    char parent_hash[41];
+    int has_parent = 0;
+
+    if (read_head(branch_path, sizeof(branch_path), parent_hash, &has_parent) != 0)
+    {
+        fprintf(stderr, "Could not read HEAD\n");
+        return 1;
+    }
+
+    if (has_parent)
+    {
+        int unchanged = is_tree_unchanged(parent_hash, new_tree_hash);
+        if (unchanged < 0)
+        {
+            fprintf(stderr, "Could not compare trees\n");
+            return 1;
+        }
+
+        if (unchanged == 1)
+        {
+            printf("nothing to commit\n");
+            return 0;
+        }
+    }
+    char new_commit_hash[41];
+    const char *parent = has_parent ? parent_hash : NULL;
+
+    if (create_commit_object(new_tree_hash, parent, message, new_commit_hash) != 0)
+    {
+        fprintf(stderr, "Could not create commit\n");
+        return 1;
+    }
+    if (update_ref(branch_path, new_commit_hash) != 0)
+    {
+        fprintf(stderr, "Could not update branch\n");
+        return 1;
+    }
+    printf("[%s] %s\n", new_commit_hash, message);
+
+    return 0;
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)
@@ -243,6 +328,10 @@ int main(int argc, char *argv[])
     if (strcmp(command, "write-tree") == 0)
     {
         return cmd_write_tree(argc, argv);
+    }
+    if (strcmp(command, "commit") == 0)
+    {
+        return cmd_commit(argc, argv);
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;
