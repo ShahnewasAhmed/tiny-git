@@ -5,6 +5,42 @@
 #include "refs.h"
 #include "utils.h"
 
+int git_head_commit(char out_hash[41])
+{
+    char branch_path[256];
+    if (resolve_head(branch_path, sizeof(branch_path)) != 0)
+    {
+        return -1;
+    }
+
+    size_t len;
+    unsigned char *data = read_file(branch_path, &len);
+
+    if (data == NULL)
+    {
+        perror("branch reference");
+        return -1;
+    }
+
+    while (len > 0 && (data[len - 1] == '\n' || data[len - 1] == '\r'))
+    {
+        len--;
+    }
+
+    if (len != 40)
+    {
+        fprintf(stderr, "Invalid commit hash\n");
+        free(data);
+        return -1;
+    }
+
+    memcpy(out_hash, data, 40);
+    out_hash[40] = '\0';
+
+    free(data);
+    return 0;
+}
+
 int resolve_head(char *branch_path, size_t capacity)
 {
     size_t len;

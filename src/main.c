@@ -301,6 +301,20 @@ int cmd_commit(int argc, char *argv[])
     return 0;
 }
 
+int cmd_log(int argc, char *argv[])
+{
+    (void)argc;
+    (void)argv;
+    char commit_hash[41];
+    if (git_head_commit(commit_hash) != 0)
+    {
+        fprintf(stderr, "Failed to resolve HEAD\n");
+        return -1;
+    }
+
+    return print_commit_history(commit_hash);
+}
+
 int main(int argc, char *argv[])
 {
     if (argc < 2)
@@ -332,6 +346,10 @@ int main(int argc, char *argv[])
     if (strcmp(command, "commit") == 0)
     {
         return cmd_commit(argc, argv);
+    }
+    if (strcmp(command, "log") == 0)
+    {
+        return cmd_log(argc, argv);
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;
