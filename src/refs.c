@@ -1,9 +1,14 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdlib.h>
+#include <limits.h>
 
 #include "refs.h"
 #include "utils.h"
+#include "branch.h"
+
+#define HEAD_PATH ".tiny-git/HEAD"
 
 int git_head_commit(char out_hash[41])
 {
@@ -158,6 +163,31 @@ int update_ref(const char *branch_path, const char commit_hash[41])
     if (write_atomic(branch_path, content, strlen(content)) != 0)
     {
         perror("Updating branch reference");
+        return -1;
+    }
+    return 0;
+}
+
+int update_head(const char *branch_name)
+{
+    if (branch_name == NULL || !valid_branch_name(branch_name))
+    {
+        fprintf(stderr, "Checkout: invalid branch name\n");
+        return -1;
+    }
+
+    char buffer[PATH_MAX];
+
+    int len = snprintf(buffer, sizeof(buffer), "ref: refs/heads/%s\n", branch_name);
+    if (len < 0 || (size_t)len >= sizeof(buffer))
+    {
+        fprintf(stderr, "Checkout: HEAD path too long\n");
+        return -1;
+    }
+
+    if (write_atomic(HEAD_PATH, buffer, (size_t)len) != 0)
+    {
+        perror("Checkout: failed to update HEAD");
         return -1;
     }
     return 0;

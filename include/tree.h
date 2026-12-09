@@ -21,6 +21,7 @@ struct TreeList
     size_t capacity;
 };
 
+int flatten_tree(const char *tree_hash, const char *prefix, Index *index);
 void tree_list_free(TreeList *list);
 void tree_list_sort(TreeList *list);
 int write_tree_list(TreeList *list, char out_hash[41]);

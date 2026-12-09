@@ -1,6 +1,7 @@
 #ifndef COMMIT_H
 #define COMMIT_H
 
+#include <time.h>
 typedef struct
 {
     char tree[41];

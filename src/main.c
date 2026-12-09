@@ -9,7 +9,9 @@
 #include "index.h"
 #include "tree.h"
 #include "commit.h"
+#include "checkout.h"
 #include "refs.h"
+#include "branch.h"
 
 int cmd_init(int argc, char *argv[])
 {
@@ -350,6 +352,27 @@ int main(int argc, char *argv[])
     if (strcmp(command, "log") == 0)
     {
         return cmd_log(argc, argv);
+    }
+    if (strcmp(argv[1], "branch") == 0)
+    {
+        if (argc == 2)
+            return list_branch();
+
+        if (argc == 3)
+            return create_branch(argv[2]);
+
+        fprintf(stderr, "Usage: mygit branch [name]\n");
+        return 1;
+    }
+    else if (strcmp(argv[1], "checkout") == 0)
+    {
+        if (argc != 3)
+        {
+            fprintf(stderr, "Usage: mygit checkout <branch>\n");
+            return 1;
+        }
+
+        return checkout_branch(argv[2]) != 0;
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;

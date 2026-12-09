@@ -281,3 +281,135 @@ int write_tree_list(TreeList *list, char out_hash[41])
     free(buffer);
     return result;
 }
+
+int flatten_tree(const char *tree_hash, const char *prefix, Index *index)
+{
+    char *type = NULL;
+    unsigned char *data = NULL;
+    size_t len = 0;
+
+    if (read_object(tree_hash, &type, &data, &len) != 0)
+    {
+        fprintf(stderr, "Cannot read tree object\n");
+        return -1;
+    }
+    if (type == NULL || strcmp(type, "tree") != 0)
+    {
+        fprintf(stderr, "Object is not a tree\n");
+        free(type);
+        free(data);
+        return -1;
+    }
+
+    size_t prefix_len = strlen(prefix);
+    size_t offset = 0;
+    while (offset < len)
+    {
+        unsigned char *space = memchr(data + offset, ' ', len - offset);
+
+        if (space == NULL)
+            goto parse_error;
+        char mode[7];
+        size_t mode_len = (size_t)(space - (data + offset));
+
+        if (mode_len == 0 || mode_len >= sizeof(mode))
+            goto parse_error;
+
+        memcpy(mode, data + offset, mode_len);
+        mode[mode_len] = '\0';
+
+        unsigned char *name_start = space + 1;
+
+        unsigned char *nul = memchr(name_start, '\0', len - (size_t)(name_start - data));
+
+        if (nul == NULL || nul == name_start)
+            goto parse_error;
+
+        size_t name_len = (size_t)(nul - name_start);
+
+        unsigned char *raw_hash = nul + 1;
+        size_t hash_offset = (size_t)(raw_hash - data);
+
+        if (len - hash_offset < 20)
+            goto parse_error;
+
+        char hex_hash[41];
+        to_hex(raw_hash, hex_hash);
+        if (prefix_len > SIZE_MAX - name_len - 1)
+            goto parse_error;
+
+        char *full_path = malloc(prefix_len + name_len + 1);
+        if (full_path == NULL)
+            goto memory_error;
+
+        memcpy(full_path, prefix, prefix_len);
+        memcpy(full_path + prefix_len, name_start, name_len);
+
+        full_path[prefix_len + name_len] = '\0';
+
+        if (memchr(name_start, '/', name_len) != NULL ||
+            (name_len == 1 && name_start[0] == '.') ||
+            (name_len == 2 && name_start[0] == '.' &&
+             name_start[1] == '.'))
+        {
+            free(full_path);
+            goto parse_error;
+        }
+
+        if (strcmp(mode, "40000") == 0)
+        {
+            size_t path_len = strlen(full_path);
+            if (path_len > SIZE_MAX - 2)
+            {
+                free(full_path);
+                goto parse_error;
+            }
+
+            char *child_prefix = malloc(path_len + 2);
+            if (child_prefix == NULL)
+            {
+                free(full_path);
+                goto memory_error;
+            }
+
+            memcpy(child_prefix, full_path, path_len);
+            child_prefix[path_len] = '/';
+            child_prefix[path_len + 1] = '\0';
+
+            int result = flatten_tree(hex_hash, child_prefix, index);
+            free(child_prefix);
+            free(full_path);
+
+            if (result != 0)
+            {
+                free(type);
+                free(data);
+                return -1;
+            }
+        }
+        else
+        {
+            if (index_add(index, mode, hex_hash, full_path) != 0)
+            {
+                free(full_path);
+                goto memory_error;
+            };
+            free(full_path);
+        }
+        offset = (hash_offset + 20);
+    }
+    free(type);
+    free(data);
+    return 0;
+parse_error:
+    fprintf(stderr, "Malformed tree object\n");
+    free(type);
+    free(data);
+    return -1;
+
+memory_error:
+    fprintf(stderr, "Memory allocation or index insertion failed\n");
+    free(type);
+    free(data);
+    return -1;
+}

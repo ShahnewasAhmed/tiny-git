@@ -23,6 +23,6 @@ int index_save(Index *index);
 int index_add(Index *index, const char *mode, const char *hash, const char *path);
 int stage_file(Index *index, const char *path);
 int stage_path(Index *index, const char *path);
+int get_file_mode(const char *path, char mode[7]);
 
 #endif
-
