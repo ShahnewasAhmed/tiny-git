@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <limits.h>
 #include <dirent.h>
+
 #define _POSIX_C_SOURCE 200809L
 
 #include <sys/types.h>
@@ -241,6 +242,34 @@ int index_add(Index *index, const char *mode, const char *hash, const char *path
     return 0;
 }
 
+int index_remove(Index *index, const char *path)
+{
+    if (index == NULL || path == NULL)
+    {
+        return -1;
+    }
+
+    for (size_t i = 0; i < index->count; i++)
+    {
+        if (strcmp(index->entries[i].path, path) == 0)
+        {
+            free(index->entries[i].path);
+
+            for (size_t j = i; j < index->count - 1; j++)
+            {
+                index->entries[j] = index->entries[j + 1];
+            }
+
+            index->count--;
+
+            index->entries[index->count] = (IndexEntry){0};
+
+            return 0;
+        }
+    }
+    return -1;
+}
+
 int stage_file(Index *index, const char *path)
 {
     size_t len;
@@ -270,6 +299,10 @@ int stage_path(Index *index, const char *path)
     struct stat st;
     if (stat(path, &st) != 0)
     {
+        if (errno == ENOENT)
+        {
+            return index_remove(index, path);
+        }
         return -1;
     }
     if (S_ISREG(st.st_mode))

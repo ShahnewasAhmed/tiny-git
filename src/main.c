@@ -12,6 +12,7 @@
 #include "checkout.h"
 #include "refs.h"
 #include "branch.h"
+#include "status.h"
 
 int cmd_init(int argc, char *argv[])
 {
@@ -373,6 +374,10 @@ int main(int argc, char *argv[])
         }
 
         return checkout_branch(argv[2]) != 0;
+    }
+    if (strcmp(command, "status") == 0)
+    {
+        return cmd_status();
     }
     fprintf(stderr, "Unknown command: %s\n", command);
     return 1;
